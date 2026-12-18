@@ -13,7 +13,7 @@ import {
   type Match,
 } from "@/lib/league-data";
 import { teamColors } from "@/lib/league-data";
-import { dedupeActiveDisciplineStatus, getDisciplineStatus, getNextTeamRound, getYellowCardsForPlayer, recalculateSuspensionRemaining } from "@/lib/discipline";
+import { dedupeActiveDisciplineStatus, findNewlySuspendedScorer, getDisciplineStatus, getNextTeamRound, getYellowCardsForPlayer, recalculateSuspensionRemaining } from "@/lib/discipline";
 import type { FinanceEntity, SeasonRecord, TeamRecord } from "@/lib/league-store";
 import { clearAuthSession, isAdminSession, readAuthSession } from "@/lib/auth";
 import { getMovementConceptLabel, getMovementTypeLabel, MOVEMENT_CONCEPT_OPTIONS, normalizeFinanceKind } from "@/lib/finance-movements";
@@ -2512,14 +2512,17 @@ export default function AdminPage() {
       const awayGoals = awayScoreValue === "" ? 0 : Number(awayScoreValue);
       const homeScorers = draft.homeScorers ?? [];
       const awayScorers = draft.awayScorers ?? [];
-      const activeSanctionsForRound = dedupeActiveDisciplineStatus(
-        getDisciplineStatus(cardDocket, calendarRounds, round.id, yellowCardResetRoundId)
-      );
-      const suspendedPlayers = new Set(activeSanctionsForRound.map((record) => `${record.team.toLowerCase()}::${record.player.toLowerCase()}`));
-      const suspendedScorer = [
+      const disciplineStatusForRound = getDisciplineStatus(cardDocket, calendarRounds, round.id, yellowCardResetRoundId);
+      const nextGoalScorers = [
         ...homeScorers.map((player) => ({ player, team: fixture.home })),
         ...awayScorers.map((player) => ({ player, team: fixture.away })),
-      ].find((scorer) => suspendedPlayers.has(`${scorer.team.toLowerCase()}::${scorer.player.toLowerCase()}`));
+      ];
+      const suspendedScorer = findNewlySuspendedScorer(
+        match.goalScorers ?? [],
+        nextGoalScorers,
+        disciplineStatusForRound,
+        round.title,
+      );
       if (suspendedScorer) {
         setFormError(`${suspendedScorer.player} está cumpliendo sanción y no puede figurar como goleador en ${round.title}.`);
         return;
@@ -2546,16 +2549,12 @@ export default function AdminPage() {
         }
       }
 
-      const goalScorers = [
-        ...homeScorers.map((player) => ({ player, team: fixture.home })),
-        ...awayScorers.map((player) => ({ player, team: fixture.away })),
-      ];
       updatedByFixture.set(resultDraftKey(fixture.home, fixture.away, round.title, round.date), {
         ...match,
         score: hasAnyScore || isFinalized ? `${homeGoals} - ${awayGoals}` : "-",
         status: isFinalized ? "finished" : hasAnyScore ? "in-progress" : "scheduled",
         winner: hasAnyScore || isFinalized ? homeGoals > awayGoals ? match.home : awayGoals > homeGoals ? match.away : "Empate" : undefined,
-        goalScorers: hasAnyScore ? goalScorers : [],
+        goalScorers: hasAnyScore ? nextGoalScorers : [],
         shootoutScore: hasAnyScore ? shootoutScore : undefined,
       });
     }

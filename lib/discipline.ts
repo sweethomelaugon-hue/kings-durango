@@ -8,6 +8,41 @@ export type DisciplineStatus = DisciplinaryRecord & {
   isYellowAccumulationSuspension: boolean;
 };
 
+type GoalScorerEntry = { player: string; team: string };
+
+export function findNewlySuspendedScorer(
+  previousScorers: GoalScorerEntry[],
+  nextScorers: GoalScorerEntry[],
+  suspensions: Array<Pick<DisciplineStatus, "player" | "team" | "suspensionRoundTitles">>,
+  roundTitle: string,
+): GoalScorerEntry | undefined {
+  const previousCounts = new Map<string, number>();
+  for (const scorer of previousScorers) {
+    const key = `${scorer.team.toLowerCase()}::${scorer.player.toLowerCase()}`;
+    previousCounts.set(key, (previousCounts.get(key) ?? 0) + 1);
+  }
+
+  for (const scorer of nextScorers) {
+    const key = `${scorer.team.toLowerCase()}::${scorer.player.toLowerCase()}`;
+    const previousCount = previousCounts.get(key) ?? 0;
+    if (previousCount > 0) {
+      previousCounts.set(key, previousCount - 1);
+      continue;
+    }
+
+    const isSuspendedForRound = suspensions.some((record) =>
+      record.team.toLowerCase() === scorer.team.toLowerCase()
+      && record.player.toLowerCase() === scorer.player.toLowerCase()
+      && record.suspensionRoundTitles.includes(roundTitle)
+    );
+    if (isSuspendedForRound) {
+      return scorer;
+    }
+  }
+
+  return undefined;
+}
+
 type YellowState = {
   count: number;
   rounds: Set<number>;
